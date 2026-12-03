@@ -9,7 +9,7 @@ unless ENV["LAGO_DISABLE_SEGMENT"] == "true"
       @error_message = error_message
       @message = "Status: #{status}, Message: #{error_message}"
 
-      super
+      super(@message)
     end
   end
 
