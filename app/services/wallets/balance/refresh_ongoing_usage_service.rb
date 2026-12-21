@@ -14,13 +14,15 @@ module Wallets
       end
 
       def call
-        # Before this service is called, the wallet is already loaded in the memory. If while calculating current usage we received
-        # a pay_in_advance_fee, wallet will be updated by Wallets::Balance::DecreaseService and current wallet version will throw an
-        # `Attempted to update a stale object` error. To avoid this, we reload the wallet before updating it.
-        wallet.reload
-        update_params = wallet_update_params
+        # The ongoing balance is derived from `balance_cents`, which charge and top-up writers mutate
+        # concurrently. Reading the wallet, deriving the parameters and writing them back has to happen
+        # under the wallet row lock; a reload alone still leaves a window for another writer to advance
+        # `lock_version` (StaleObjectError) or to have its delta overwritten by stale derived values.
+        wallet.with_lock do
+          update_params = wallet_update_params
 
-        Wallets::Balance::UpdateOngoingService.call(wallet:, update_params:, skip_single_wallet_update:).raise_if_error!
+          Wallets::Balance::UpdateOngoingService.call(wallet:, update_params:, skip_single_wallet_update:).raise_if_error!
+        end
 
         result.wallet = wallet
         result

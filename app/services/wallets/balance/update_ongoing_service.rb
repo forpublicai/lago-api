@@ -14,7 +14,14 @@ module Wallets
       end
 
       def call
-        wallet.update!(update_params)
+        # Ongoing usage is derived from `balance_cents`, so the read-modify-write on the wallet has to be
+        # serialized with charges and top-ups: otherwise a balance moved by another writer between the
+        # caller's read and this write bumps `lock_version` (StaleObjectError) or persists an ongoing
+        # balance computed from a stale snapshot.
+        wallet.with_lock do
+          wallet.update!(update_params)
+        end
+
         state_changed = wallet.saved_change_to_ongoing_usage_balance_cents? ||
           wallet.saved_change_to_ongoing_balance_cents?
 
