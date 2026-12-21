@@ -15,9 +15,8 @@ module Wallets
 
       def call
         # Wallet carries an optimistic `lock_version`, and all balance mutations are read-modify-write.
-        # Computing the new balances from a snapshot that another writer already advanced either raises
-        # ActiveRecord::StaleObjectError (retried by the jobs, never fixed) or, when only the in-memory
-        # copy is stale, silently drops the other writer's delta. `with_lock` reloads the row under
+        # Computing new balances from a snapshot that another writer advances before commit raises
+        # ActiveRecord::StaleObjectError (causing job retries). `with_lock` reloads the row under
         # SELECT ... FOR UPDATE and holds it until commit, so the delta is always applied to the
         # committed balance and concurrent writers (charges, top-ups, wallet refresh) queue up
         # instead of colliding.

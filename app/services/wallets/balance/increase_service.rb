@@ -15,10 +15,9 @@ module Wallets
 
       def call
         # Top-ups used to write the wallet without reloading or locking it, so a wallet instance loaded
-        # earlier in the request/job recomputed the balance from a stale snapshot: that both lost deltas
-        # and bumped `lock_version` underneath concurrent charges (StaleObjectError on
-        # Invoices::CreatePayInAdvanceChargeJob). `with_lock` reloads under SELECT ... FOR UPDATE so the
-        # increment is applied to the committed balance.
+        # earlier in the request/job clashed on `lock_version` with concurrent charges and refreshes
+        # (ActiveRecord::StaleObjectError). `with_lock` reloads under SELECT ... FOR UPDATE so the
+        # increment is applied to the committed balance and concurrent writers queue up instead of colliding.
         wallet.with_lock do
           transaction_credits_amount = wallet_transaction.credit_amount
           transaction_amount_cents = wallet_transaction.amount_cents

@@ -15,9 +15,9 @@ module Wallets
 
       def call
         # The ongoing balance is derived from `balance_cents`, which charge and top-up writers mutate
-        # concurrently. Reading the wallet, deriving the parameters and writing them back has to happen
-        # under the wallet row lock; a reload alone still leaves a window for another writer to advance
-        # `lock_version` (StaleObjectError) or to have its delta overwritten by stale derived values.
+        # concurrently. Reading the wallet, deriving the parameters, and writing them back must happen
+        # under a single wallet row lock; a reload alone still leaves a window for another writer to
+        # advance `lock_version` (StaleObjectError) before the update commits.
         wallet.with_lock do
           update_params = wallet_update_params
 

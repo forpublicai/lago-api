@@ -11,8 +11,8 @@ module Customers
   #
   # - FailedToAcquireLock: Raised when the advisory lock cannot be acquired within the timeout.
   # - StaleObjectError: Wallet writes are serialized per wallet row (see
-  #   Wallets::Balance::{Increase,Decrease,UpdateOngoing}Service, which take `wallet.with_lock` before
-  #   recomputing balances), so concurrent writers queue up instead of colliding on `lock_version`.
+  #   Wallets::Balance::{Increase,Decrease,RefreshOngoingUsage}Service, which take `wallet.with_lock`
+  #   before recomputing balances), so concurrent writers queue up instead of colliding on `lock_version`.
   #   The retry remains as a safety net for writers that bypass those services.
   #
   class LockService < BaseLockService
