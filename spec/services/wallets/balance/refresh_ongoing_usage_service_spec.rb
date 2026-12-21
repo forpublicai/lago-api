@@ -38,6 +38,29 @@ RSpec.describe Wallets::Balance::RefreshOngoingUsageService do
       expect(result.wallet).to eq(wallet)
     end
 
+    context "when the wallet instance is stale" do
+      it "derives the ongoing balance from the committed balance" do
+        # The refresh job loaded the wallet before a concurrent charge committed.
+        stale_wallet = Wallet.find(wallet.id)
+        charge_transaction = create(:wallet_transaction, wallet:, amount: "4.5", credit_amount: BigDecimal("4.5"))
+
+        Wallets::Balance::DecreaseService
+          .new(wallet:, wallet_transaction: charge_transaction, skip_refresh: true)
+          .call
+
+        described_class.call!(
+          wallet: stale_wallet,
+          ongoing_usage_amount_cents: 200,
+          skip_single_wallet_update: true
+        )
+
+        # The charge moved balance_cents from 1000 to 550; the derived ongoing balance must use 550,
+        # not the stale 1000 the instance was holding in memory.
+        expect(wallet.reload.balance_cents).to eq(550)
+        expect(wallet.ongoing_balance_cents).to eq(350)
+      end
+    end
+
     context "when the wallet rate differs from 1" do
       let(:wallet) do
         create(:wallet, customer:, balance_cents: 1000, rate_amount: "2",

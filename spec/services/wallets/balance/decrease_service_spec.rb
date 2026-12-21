@@ -85,6 +85,21 @@ RSpec.describe Wallets::Balance::DecreaseService do
           .to change { stale_wallet.reload.credits_balance }.from(15.0).to(10.5)
           .and change { stale_wallet.consumed_credits }.from(0).to(4.5)
       end
+
+      it "applies the decrease to the committed balance when another writer commits after initialize" do
+        stale_wallet = Wallet.find(wallet.id)
+        service = described_class.new(wallet: stale_wallet, wallet_transaction:, skip_refresh: true)
+
+        top_up_transaction = create(:wallet_transaction, wallet:, amount: "4.5", credit_amount: BigDecimal("4.5"))
+        Wallets::Balance::IncreaseService.new(wallet:, wallet_transaction: top_up_transaction).call
+
+        expect { service.call }.not_to raise_error
+
+        # 1000 + 450 (top-up) - 450 (charge): must build on the committed balance, not the initialize snapshot.
+        expect(wallet.reload.balance_cents).to eq(1000)
+        expect(wallet.credits_balance).to eq(10.0)
+        expect(wallet.consumed_credits).to eq(4.5)
+      end
     end
 
     context "when the rate can produce rounding issues" do

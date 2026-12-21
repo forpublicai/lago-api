@@ -53,6 +53,26 @@ RSpec.describe Wallets::Balance::IncreaseService do
         .to have_enqueued_job(UsageMonitoring::ProcessWalletAlertsJob).at_least(:once)
     end
 
+    context "when another writer already advanced the wallet" do
+      it "applies the top-up to the committed balance instead of raising StaleObjectError" do
+        # A top-up job that loaded the wallet before a concurrent charge committed holds a stale copy.
+        stale_wallet = Wallet.find(wallet.id)
+        charge_transaction = create(:wallet_transaction, wallet:, amount: "4.5", credit_amount: BigDecimal("4.5"))
+
+        Wallets::Balance::DecreaseService
+          .new(wallet:, wallet_transaction: charge_transaction, skip_refresh: true)
+          .call
+
+        expect do
+          described_class.new(wallet: stale_wallet, wallet_transaction:).call
+        end.not_to raise_error
+
+        # 1000 - 450 (charge) + 450 (top-up): the increment must build on the committed balance.
+        expect(wallet.reload.balance_cents).to eq(1000)
+        expect(wallet.credits_balance).to eq(10.0)
+      end
+    end
+
     context "with rounding" do
       let(:wallet_credit) { WalletCredit.new(wallet:, credit_amount: credits_amount, invoiceable: false) }
       let(:credits_amount) { BigDecimal("17.96999") }

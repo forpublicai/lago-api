@@ -116,6 +116,26 @@ RSpec.describe Wallets::Balance::UpdateOngoingService do
       end
     end
 
+    context "when another writer already advanced the wallet" do
+      let(:depleted_ongoing_balance) { false }
+
+      it "raises StaleObjectError instead of persisting precomputed params from a stale snapshot" do
+        stale_wallet = Wallet.find(wallet.id)
+        charge_transaction = create(:wallet_transaction, wallet:, amount: "4.5", credit_amount: BigDecimal("4.5"))
+
+        Wallets::Balance::DecreaseService
+          .new(wallet:, wallet_transaction: charge_transaction, skip_refresh: true)
+          .call
+
+        expect do
+          described_class.call(wallet: stale_wallet, update_params:, skip_single_wallet_update: true)
+        end.to raise_error(ActiveRecord::StaleObjectError)
+
+        expect(wallet.reload.balance_cents).to eq(550)
+        expect(wallet.ongoing_balance_cents).to eq(800)
+      end
+    end
+
     context "when skip_single_wallet_update is true" do
       subject(:result) { described_class.call(wallet:, update_params:, skip_single_wallet_update: true) }
 

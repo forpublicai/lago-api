@@ -10,9 +10,10 @@ module Customers
   #            attempts: MAX_LOCK_RETRY_ATTEMPTS, wait: random_lock_retry_delay
   #
   # - FailedToAcquireLock: Raised when the advisory lock cannot be acquired within the timeout.
-  # - StaleObjectError: For the :prepaid_credit scope, other code paths (e.g., wallet top-ups via
-  #   IncreaseService) can update wallets without acquiring this lock. Since Wallet uses optimistic
-  #   locking (lock_version), concurrent updates will raise StaleObjectError.
+  # - StaleObjectError: Wallet writes are serialized per wallet row (see
+  #   Wallets::Balance::{Increase,Decrease,RefreshOngoingUsage}Service, which take `wallet.with_lock`
+  #   before recomputing balances), so concurrent writers queue up instead of colliding on `lock_version`.
+  #   The retry remains as a safety net for writers that bypass those services.
   #
   class LockService < BaseLockService
     VALID_SCOPES = %i[prepaid_credit payment_method credit_note coupon billing_schedule].freeze

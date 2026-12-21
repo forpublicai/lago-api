@@ -14,22 +14,28 @@ module Wallets
       end
 
       def call
-        transaction_credits_amount = wallet_transaction.credit_amount
-        transaction_amount_cents = wallet_transaction.amount_cents
+        # Top-ups used to write the wallet without reloading or locking it, so a wallet instance loaded
+        # earlier in the request/job clashed on `lock_version` with concurrent charges and refreshes
+        # (ActiveRecord::StaleObjectError). `with_lock` reloads under SELECT ... FOR UPDATE so the
+        # increment is applied to the committed balance and concurrent writers queue up instead of colliding.
+        wallet.with_lock do
+          transaction_credits_amount = wallet_transaction.credit_amount
+          transaction_amount_cents = wallet_transaction.amount_cents
 
-        currency = wallet.currency_for_balance
-        update_params = {
-          balance_cents: wallet.balance_cents + transaction_amount_cents,
-          credits_balance: wallet.credits_balance + transaction_credits_amount,
-          last_balance_sync_at: Time.current
-        }
+          currency = wallet.currency_for_balance
+          update_params = {
+            balance_cents: wallet.balance_cents + transaction_amount_cents,
+            credits_balance: wallet.credits_balance + transaction_credits_amount,
+            last_balance_sync_at: Time.current
+          }
 
-        if reset_consumed_credits
-          update_params[:consumed_credits] = [0.0, wallet.consumed_credits - transaction_credits_amount].max
-          update_params[:consumed_amount_cents] = [0, ((wallet.consumed_credits - transaction_credits_amount) * wallet.rate_amount * currency.subunit_to_unit).floor].max
+          if reset_consumed_credits
+            update_params[:consumed_credits] = [0.0, wallet.consumed_credits - transaction_credits_amount].max
+            update_params[:consumed_amount_cents] = [0, ((wallet.consumed_credits - transaction_credits_amount) * wallet.rate_amount * currency.subunit_to_unit).floor].max
+          end
+
+          wallet.update!(update_params)
         end
-
-        wallet.update!(update_params)
 
         # we only need to update all wallets when there is usage applied. In case we're increasing balance of only one wallet,
         # only this wallet will be affected and needs recalculation
